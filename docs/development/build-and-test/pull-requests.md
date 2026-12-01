@@ -13,6 +13,10 @@ versioning, repository-consistency, and SDK jobs. Repository consistency also
 checks that `mxc-sdk` is the only Rust release crate and has a valid package
 name, version, description, repository, and license.
 
+The PSEC generated-code check retries transient failures when downloading
+the pinned FlatBuffers compiler. It still requires the archive checksum,
+compiler version, and regenerated files to match.
+
 Windows builds first run host-only regression checks for loopback command
 quoting and native-process output capture. These verify direct and
 shell-wrapped launches, normal stdout/stderr capture, and prompt failure when
