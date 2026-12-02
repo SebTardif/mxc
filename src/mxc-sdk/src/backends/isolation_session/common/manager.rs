@@ -36,7 +36,7 @@ pub(super) fn check_expected_manager(actual: &str) -> Result<(), IsolationSessio
     if let Some(expected) = std::env::var_os("MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL") {
         if expected != actual {
             return Err(lifecycle_err(format!(
-                "expected {expected:?} manager, activated {actual}"
+                "expected {expected:?} IsolationSession implementation, activated {actual}"
             )));
         }
     }

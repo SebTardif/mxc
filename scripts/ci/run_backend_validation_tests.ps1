@@ -486,7 +486,8 @@ function Invoke-IsolationSessionSuites {
         Assert-File -Path $file
     }
 
-    $probe = Get-IsolationSessionProbe -IsoSessionArgs @(if ($useNew) { '--use-new-isosession' })
+    $isoSessionArgs = @(if ($useNew) { '--use-new-isosession' })
+    $probe = Get-IsolationSessionProbe -IsoSessionArgs $isoSessionArgs
     if ($probe.Status -eq 'unavailable') {
         throw 'wxc-exec --probe reports isolationSessionAvailable=false.'
     }
@@ -497,19 +498,17 @@ function Invoke-IsolationSessionSuites {
     $suites = [ordered]@{
         'one-shot' = { Invoke-ScriptSuite 'run_isolation_session_tests.ps1' -Arguments @{ UseNewIsoSession = $useNew } }
         'state-aware' = { Invoke-ScriptSuite 'run_isolation_session_state_aware_tests.ps1' -Arguments @{ UseNewIsoSession = $useNew } }
+        'create-and-run implementation selection' = {
+            $testExecutor = Join-Path $binaryDirectoryPath 'telemetry-test\wxc-exec.exe'
+            & $testExecutor @isoSessionArgs (Join-Path $repoRoot 'tests\configs\isolation_session_exit42.json') | Out-Host
+            if ($LASTEXITCODE -ne 42) { throw "Expected workload exit 42, got $LASTEXITCODE." }
+        }
         'lifecycle telemetry' = {
             $telemetryBin = Join-Path $binaryDirectoryPath 'telemetry-test'
             Assert-File -Path (Join-Path $telemetryBin 'wxc-exec.exe')
-            try {
-                # Assert what the flag selected; do not enable the SDK selector.
-                $env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL = $Implementation
-                Invoke-TestScript -Path (Join-Path $testScriptRoot 'run_telemetry_etw_smoke_test.ps1') `
-                    -Arguments @{ BinDir = $telemetryBin; IsolationSessionLifecycle = $true; CheckKeywords = $true; SkipClean = $true; UseNewIsoSession = $useNew } |
-                    Out-Host
-            }
-            finally {
-                Remove-Item Env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL -ErrorAction SilentlyContinue
-            }
+            Invoke-TestScript -Path (Join-Path $testScriptRoot 'run_telemetry_etw_smoke_test.ps1') `
+                -Arguments @{ BinDir = $telemetryBin; IsolationSessionLifecycle = $true; CheckKeywords = $true; SkipClean = $true; UseNewIsoSession = $useNew } |
+                Out-Host
         }
     }
     $sdkSuites = [ordered]@{
@@ -553,15 +552,13 @@ function Invoke-IsolationSessionSuites {
     }
 
     $suites['in-process tests'] = {
-        # Test processes (including Rust's self-spawned stdin tests) inherit these;
-        # the release and telemetry executors above must rely on the flag alone.
+        # Only direct library tests and their children use the environment to select an implementation.
         try {
-            $env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL = $Implementation
             if ($useNew) { $env:MXC_TEST_USE_NEW_ISOSESSION = '1' }
             Invoke-NamedSuites -Backend "isolation-session/$Implementation SDK" -Suites $sdkSuites
         }
         finally {
-            Remove-Item Env:MXC_TEST_USE_NEW_ISOSESSION, Env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL -ErrorAction SilentlyContinue
+            Remove-Item Env:MXC_TEST_USE_NEW_ISOSESSION -ErrorAction SilentlyContinue
         }
     }
 
@@ -593,6 +590,7 @@ function Invoke-IsolationSessionTests {
         Remove-Item Env:MXC_SKIP_OS_BUILD_DEPENDENT_TESTS, Env:MXC_FFI_DIR,
             Env:MXC_TEST_USE_NEW_ISOSESSION, Env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL -ErrorAction SilentlyContinue
         foreach ($implementation in 'legacy', 'new') {
+            $env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL = $implementation
             $directory = (New-Item -ItemType Directory -Force -Path (Join-Path $root $implementation)).FullName
             $env:TEMP = $env:TMP = $directory
             $log = Join-Path $directory 'validation.log'

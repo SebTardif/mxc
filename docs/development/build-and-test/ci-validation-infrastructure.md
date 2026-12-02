@@ -146,7 +146,8 @@ stopped container.
 
 Per-job display name: `<platform id>, <architecture>, <backend>` (macOS omits
 the architecture). Job timeout 180 min; host prep 15 min (20 on Windows); the
-test step 45 min on Linux and 60 on Windows and macOS, so a hung backend fails
+test step 45 min on Linux, 120 for Windows IsolationSession, and 60 on other
+Windows jobs and macOS, so a hung backend fails
 while the log is still useful. Logs are
 uploaded either way — see [Log collection](#log-collection).
 
@@ -259,8 +260,9 @@ Node, and apartment tests use native payloads built with `mxc-sdk/test-support`.
 In those tests and the telemetry test executor, each concrete manager checks
 `MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL` (`legacy` or `new`) when it activates.
 Only the in-process tests and their children receive `MXC_TEST_USE_NEW_ISOSESSION=1`
-in the second pass. If the lifecycle telemetry test omits the command-line flag,
-the legacy manager activates and the check fails. Both passes require the same
+in the second pass. Each pass also runs a create-and-run workload with the telemetry
+test executor and requires exit 42. If either command-line path loses the new
+implementation flag, the legacy manager activates and the check fails. Both passes require the same
 tests and use the same skip checks.
 
 The IsolationSession command-line suite also checks that piped and file stdin
