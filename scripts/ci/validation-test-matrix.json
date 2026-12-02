@@ -436,6 +436,37 @@
       }
     ],
     "weekly": [],
-    "enabled": []
+    "enabled": [
+      {
+        "os": "windows-prerelease-isolation-session",
+        "backends": [
+          "isolation-session"
+        ]
+      },
+      {
+        "os": "windows-26h2",
+        "backends": [
+          "isolation-session"
+        ]
+      },
+      {
+        "os": "windows-prerelease-26h1",
+        "backends": [
+          "isolation-session"
+        ]
+      },
+      {
+        "os": "windows-25h2",
+        "backends": [
+          "isolation-session"
+        ]
+      },
+      {
+        "os": "windows-24h2",
+        "backends": [
+          "isolation-session"
+        ]
+      }
+    ]
   }
 }

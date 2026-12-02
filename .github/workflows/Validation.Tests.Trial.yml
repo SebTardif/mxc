@@ -1,0 +1,29 @@
+# Temporary trial run of the isolation-session jobs. Not for merge.
+name: Validation Infrastructure Testing
+
+on:
+  push:
+    branches:
+      - user/adibpa/copilot-iso-telemetry-pid-reuse
+
+concurrency:
+  group: validation-infra-pr-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/Build.Windows.Job.yml
+
+  windows-sdk-bundle:
+    uses: ./.github/workflows/Package.WindowsSdk.TestBundle.Job.yml
+
+  test:
+    needs: [windows, windows-sdk-bundle]
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    uses: ./.github/workflows/Validation.Tests.Matrix.Job.yml
+    with:
+      plan: enabled
