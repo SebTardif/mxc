@@ -315,8 +315,8 @@ function Invoke-StateAware {
         $proc = Start-Process -FilePath $WxcExec -ArgumentList $argList `
             -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile `
             -NoNewWindow -PassThru
+        $null = $proc.Handle
         if ($null -ne $TelemetryExecutors) { $TelemetryExecutors.Add($proc) }
-        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
         if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
             Stop-Process -Id $proc.Id -Force
             $proc.WaitForExit()
