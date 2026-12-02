@@ -176,7 +176,7 @@ function Invoke-TraceRequest {
     $proc = Start-Process -FilePath $wxcExe -ArgumentList '--debug', "`"$requestFile`"" -PassThru -NoNewWindow
     try {
         # Caching the handle keeps ExitCode readable after the process exits.
-        $null = $proc.Handle
+        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
         if (-not $proc.WaitForExit(60000)) {
             Stop-Process -Id $proc.Id -Force
             $proc.WaitForExit()
@@ -262,8 +262,9 @@ try {
     } else {
         $executionTimeoutSeconds = 60
         $proc = Start-Process -FilePath $wxcExe -ArgumentList '--debug', $configFile -PassThru -NoNewWindow
+        $executors.Add($proc)
         # Caching the handle keeps ExitCode readable after the process exits.
-        $null = $proc.Handle
+        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
         if (-not $proc.WaitForExit($executionTimeoutSeconds * 1000)) {
             Stop-Process -Id $proc.Id -Force
             $proc.WaitForExit()
@@ -342,8 +343,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Failed to decode ETW trace.' }
     if (-not (Test-Path $xmlFile)) { throw 'tracerpt did not produce XML.' }
     $xml = Get-Content $xmlFile -Raw
-    Assert-DistinctExecutorProcessIds -Invocations @(
-        $invocations; $failureInvocations; ($gatingCases | ForEach-Object Invocation))
+    $recorded = @($invocations; $failureInvocations; ($gatingCases | ForEach-Object Invocation))
+    Assert-DistinctExecutorProcessIds -Invocations $recorded
+    $heldIds = @($executors | ForEach-Object Id)
+    $unheld = @($recorded | ForEach-Object ProcessId | Where-Object { $heldIds -notcontains $_ })
+    if ($unheld.Count -gt 0) {
+        throw "Executor process ID $($unheld -join ', ') was not held until the trace was checked."
+    }
     Assert-TelemetryExecutionTrace -XmlText $xml -ProviderGuid $providerGuid `
         -Invocations $invocations -RequireLifecycles:$IsolationSessionLifecycle -CheckKeywords:$CheckKeywords
     if ($CheckKeywords) {

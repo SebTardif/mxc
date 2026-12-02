@@ -43,9 +43,9 @@
     Records each request's contract for descriptor-keyword assertions.
 
 .PARAMETER TelemetryExecutors
-    Receives every wxc-exec process the lifecycles start, with its handle open,
-    so that no later executor gets the same process ID. The caller disposes
-    them.
+    Used with -TelemetryResultsPath. Receives every wxc-exec process the
+    telemetry lifecycles start, with its handle open, so that no later executor
+    gets the same process ID. The caller disposes them.
 
 .EXAMPLE
     .\run_isolation_session_state_aware_tests.ps1
@@ -315,8 +315,8 @@ function Invoke-StateAware {
         $proc = Start-Process -FilePath $WxcExec -ArgumentList $argList `
             -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile `
             -NoNewWindow -PassThru
-        $null = $proc.Handle
         if ($null -ne $TelemetryExecutors) { $TelemetryExecutors.Add($proc) }
+        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
         if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
             Stop-Process -Id $proc.Id -Force
             $proc.WaitForExit()
