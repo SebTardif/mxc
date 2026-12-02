@@ -1771,6 +1771,13 @@ fn normalize_common_request_ir(
         microvm_image: cfg.microvm.map(|config| config.image),
         microvm_memory_mib,
         experimental_enabled: false,
+        #[cfg(not(feature = "test-support"))]
+        use_new_isosession: false,
+        // Direct library tests have no command-line flag to select the implementation,
+        // so they must rely on an environment variable.
+        #[cfg(feature = "test-support")]
+        use_new_isosession: std::env::var_os("MXC_TEST_USE_NEW_ISOSESSION").as_deref()
+            == Some(std::ffi::OsStr::new("1")),
         dry_run: false,
     })
 }

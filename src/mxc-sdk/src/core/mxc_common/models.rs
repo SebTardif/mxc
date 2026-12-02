@@ -1130,6 +1130,9 @@ pub struct ExecutionRequest {
     pub microvm_memory_mib: Option<u32>,
     /// Whether the --experimental flag was passed.
     pub experimental_enabled: bool,
+    /// Selects the new IsolationSession implementation for this invocation.
+    #[serde(skip)]
+    pub use_new_isosession: bool,
     /// Dry-run mode: validate config and runner setup then return success
     /// without executing the sandboxed process.
     pub dry_run: bool,

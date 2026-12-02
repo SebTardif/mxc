@@ -246,6 +246,23 @@ Before the Node lifecycle and .NET suites, the dispatcher stops every
 session left by an earlier suite cannot hold its store. CI passes
 `-AllowMachineMutation` to allow this; without it, both suites are skipped.
 
+Every scheduled `isolation-session` job runs the same binaries and suites twice:
+first with the legacy implementation, then with the new implementation.
+Both passes run even if a suite fails in the first pass. Each pass
+checks the set of local accounts before and after the suites. The uploaded
+`mxc-test-temp/legacy` and `mxc-test-temp/new` directories contain separate
+validation logs, SDK test results, and lifecycle telemetry traces.
+
+The second pass adds `--use-new-isosession` to every executor invocation,
+including probes and the telemetry test executor. The in-process Rust, .NET,
+Node, and apartment tests use native payloads built with `mxc-sdk/test-support`.
+In those tests and the telemetry test executor, each concrete manager checks
+`MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL` (`legacy` or `new`) when it activates.
+Only the in-process tests and their children receive `MXC_TEST_USE_NEW_ISOSESSION=1`
+in the second pass. If the lifecycle telemetry test omits the command-line flag,
+the legacy manager activates and the check fails. Both passes require the same
+tests and use the same skip checks.
+
 The IsolationSession command-line suite also checks that piped and file stdin
 reach the workload when stdout is a console. A workload reads one line and
 returns a distinct exit code only if the line matches.
