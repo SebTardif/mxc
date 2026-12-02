@@ -163,6 +163,10 @@ $etlFile = Join-Path $etlDir 'mxc_trace.etl'
 $xmlFile = Join-Path $etlDir 'mxc_trace.xml'
 $sessionName = "MxcTelemetryTest_$runId"
 $traceStarted = $false
+# Every executor's handle stays open until the trace is checked: the assertions
+# match events to executors by process ID, and Windows does not give a new
+# process the ID of one that still has an open handle.
+$executors = [Collections.Generic.List[Diagnostics.Process]]::new()
 
 function Invoke-TraceRequest {
     param([hashtable]$Request, [switch]$RequireFailure)
@@ -186,7 +190,7 @@ function Invoke-TraceRequest {
             RequireError = [bool]$RequireFailure
         }
     } finally {
-        $proc.Dispose()
+        $executors.Add($proc)
     }
 }
 
@@ -237,7 +241,8 @@ try {
         $manifestFile = Join-Path $tempDir 'lifecycle-invocations.json'
         $global:LASTEXITCODE = 0
         & (Join-Path $PSScriptRoot 'run_isolation_session_state_aware_tests.ps1') `
-            -WxcExePath $wxcExe -TelemetryResultsPath $manifestFile -TelemetryKeywords:$CheckKeywords
+            -WxcExePath $wxcExe -TelemetryResultsPath $manifestFile -TelemetryKeywords:$CheckKeywords `
+            -TelemetryExecutors $executors
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $manifestFile)) {
             throw 'IsolationSession lifecycle telemetry scenario did not complete.'
         }
@@ -337,6 +342,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Failed to decode ETW trace.' }
     if (-not (Test-Path $xmlFile)) { throw 'tracerpt did not produce XML.' }
     $xml = Get-Content $xmlFile -Raw
+    Assert-DistinctExecutorProcessIds -Invocations @(
+        $invocations; $failureInvocations; ($gatingCases | ForEach-Object Invocation))
     Assert-TelemetryExecutionTrace -XmlText $xml -ProviderGuid $providerGuid `
         -Invocations $invocations -RequireLifecycles:$IsolationSessionLifecycle -CheckKeywords:$CheckKeywords
     if ($CheckKeywords) {
@@ -359,6 +366,7 @@ try {
     Write-Host 'PASSED: isolated MXC ETW capture smoke test' -ForegroundColor Green
 } finally {
     if ($traceStarted) { logman stop $sessionName -ets 2>$null | Out-Null }
+    foreach ($executor in $executors) { $executor.Dispose() }
     if ($null -eq $originalOverride) { Remove-Item "Env:$overrideName" -ErrorAction SilentlyContinue }
     else { Set-Item "Env:$overrideName" $originalOverride }
     if ($null -eq $originalOverrideOwner) { Remove-Item "Env:$overrideOwnerName" -ErrorAction SilentlyContinue }
