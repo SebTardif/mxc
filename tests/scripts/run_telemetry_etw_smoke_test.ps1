@@ -164,33 +164,40 @@ $xmlFile = Join-Path $etlDir 'mxc_trace.xml'
 $sessionName = "MxcTelemetryTest_$runId"
 $traceStarted = $false
 # Every executor's handle stays open until the trace is checked: the assertions
-# match events to executors by process ID, and Windows does not give a new
-# process the ID of one that still has an open handle.
+# match events to executors by process ID, and Windows does not reuse a process
+# ID while a handle to the process is open.
 $executors = [Collections.Generic.List[Diagnostics.Process]]::new()
+
+# Process.Start keeps the handle it creates the process with. Start-Process can
+# return without one, and an executor that exits before a handle is opened
+# frees its process ID.
+function Start-Executor {
+    param([string]$Arguments)
+
+    $start = [Diagnostics.ProcessStartInfo]::new($wxcExe, $Arguments)
+    $start.UseShellExecute = $false
+    $process = [Diagnostics.Process]::Start($start)
+    $executors.Add($process)
+    $process
+}
 
 function Invoke-TraceRequest {
     param([hashtable]$Request, [switch]$RequireFailure)
 
     $requestFile = Join-Path $tempDir ("request-" + [guid]::NewGuid().ToString('N') + '.json')
     $Request | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $requestFile
-    $proc = Start-Process -FilePath $wxcExe -ArgumentList '--debug', "`"$requestFile`"" -PassThru -NoNewWindow
-    try {
-        # Caching the handle keeps ExitCode readable after the process exits.
-        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
-        if (-not $proc.WaitForExit(60000)) {
-            Stop-Process -Id $proc.Id -Force
-            $proc.WaitForExit()
-            throw 'wxc-exec timed out after 60 seconds.'
-        }
-        if ($RequireFailure -and $proc.ExitCode -eq 0) { throw 'The deliberate backend failure unexpectedly succeeded.' }
-        [pscustomobject]@{
-            ProcessId = $proc.Id
-            ContractVersion = $Request.version
-            RequireProcessExit = -not $RequireFailure -and $proc.ExitCode -eq 0
-            RequireError = [bool]$RequireFailure
-        }
-    } finally {
-        $executors.Add($proc)
+    $proc = Start-Executor ('--debug "{0}"' -f $requestFile)
+    if (-not $proc.WaitForExit(60000)) {
+        Stop-Process -Id $proc.Id -Force
+        $proc.WaitForExit()
+        throw 'wxc-exec timed out after 60 seconds.'
+    }
+    if ($RequireFailure -and $proc.ExitCode -eq 0) { throw 'The deliberate backend failure unexpectedly succeeded.' }
+    [pscustomobject]@{
+        ProcessId = $proc.Id
+        ContractVersion = $Request.version
+        RequireProcessExit = -not $RequireFailure -and $proc.ExitCode -eq 0
+        RequireError = [bool]$RequireFailure
     }
 }
 
@@ -261,10 +268,7 @@ try {
         )
     } else {
         $executionTimeoutSeconds = 60
-        $proc = Start-Process -FilePath $wxcExe -ArgumentList '--debug', $configFile -PassThru -NoNewWindow
-        $executors.Add($proc)
-        # Caching the handle keeps ExitCode readable after the process exits.
-        if ($null -eq $proc.Handle) { throw "Could not open a handle to wxc-exec $($proc.Id)." }
+        $proc = Start-Executor ('--debug "{0}"' -f $configFile)
         if (-not $proc.WaitForExit($executionTimeoutSeconds * 1000)) {
             Stop-Process -Id $proc.Id -Force
             $proc.WaitForExit()
@@ -345,11 +349,7 @@ try {
     $xml = Get-Content $xmlFile -Raw
     $recorded = @($invocations; $failureInvocations; ($gatingCases | ForEach-Object Invocation))
     Assert-DistinctExecutorProcessIds -Invocations $recorded
-    $heldIds = @($executors | ForEach-Object Id)
-    $unheld = @($recorded | ForEach-Object ProcessId | Where-Object { $heldIds -notcontains $_ })
-    if ($unheld.Count -gt 0) {
-        throw "Executor process ID $($unheld -join ', ') was not held until the trace was checked."
-    }
+    Assert-ExecutorsHeld -Invocations $recorded -HeldProcessIds @($executors | ForEach-Object Id)
     Assert-TelemetryExecutionTrace -XmlText $xml -ProviderGuid $providerGuid `
         -Invocations $invocations -RequireLifecycles:$IsolationSessionLifecycle -CheckKeywords:$CheckKeywords
     if ($CheckKeywords) {

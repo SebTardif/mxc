@@ -14,6 +14,18 @@ function Assert-DistinctExecutorProcessIds {
     }
 }
 
+function Assert-ExecutorsHeld {
+    param(
+        [Parameter(Mandatory)][object[]]$Invocations,
+        [Parameter(Mandatory)][AllowEmptyCollection()][int[]]$HeldProcessIds
+    )
+
+    $unheld = @($Invocations | ForEach-Object ProcessId | Where-Object { $HeldProcessIds -notcontains $_ })
+    if ($unheld.Count -gt 0) {
+        throw "Executor process IDs not held until the trace was checked: $($unheld -join ', ')."
+    }
+}
+
 function Assert-TelemetryExecutionTrace {
     param(
         [Parameter(Mandatory)][string]$XmlText,
