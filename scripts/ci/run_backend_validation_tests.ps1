@@ -552,13 +552,13 @@ function Invoke-IsolationSessionSuites {
     }
 
     $suites['in-process tests'] = {
-        # Only direct library tests and their children use the environment to select an implementation.
+        $executorSelector = $env:MXC_TEST_USE_NEW_ISOSESSION
         try {
-            if ($useNew) { $env:MXC_TEST_USE_NEW_ISOSESSION = '1' }
+            $env:MXC_TEST_USE_NEW_ISOSESSION = if ($useNew) { '1' } else { $null }
             Invoke-NamedSuites -Backend "isolation-session/$Implementation SDK" -Suites $sdkSuites
         }
         finally {
-            Remove-Item Env:MXC_TEST_USE_NEW_ISOSESSION -ErrorAction SilentlyContinue
+            $env:MXC_TEST_USE_NEW_ISOSESSION = $executorSelector
         }
     }
 
@@ -591,6 +591,8 @@ function Invoke-IsolationSessionTests {
             Env:MXC_TEST_USE_NEW_ISOSESSION, Env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL -ErrorAction SilentlyContinue
         foreach ($implementation in 'legacy', 'new') {
             $env:MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL = $implementation
+            # The executor must honor the command line even when the library default disagrees.
+            $env:MXC_TEST_USE_NEW_ISOSESSION = if ($implementation -eq 'legacy') { '1' } else { $null }
             $directory = (New-Item -ItemType Directory -Force -Path (Join-Path $root $implementation)).FullName
             $env:TEMP = $env:TMP = $directory
             $log = Join-Path $directory 'validation.log'

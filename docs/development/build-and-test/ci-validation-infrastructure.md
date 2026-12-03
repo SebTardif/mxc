@@ -259,11 +259,11 @@ including probes and the telemetry test executor. The in-process Rust, .NET,
 Node, and apartment tests use native payloads built with `mxc-sdk/test-support`.
 In those tests and the telemetry test executor, each concrete manager checks
 `MXC_TEST_EXPECT_ISOLATION_SESSION_IMPL` (`legacy` or `new`) when it activates.
-Only the in-process tests and their children receive `MXC_TEST_USE_NEW_ISOSESSION=1`
-in the second pass. Each pass also runs a create-and-run workload with the telemetry
-test executor and requires exit 42. If either command-line path loses the new
-implementation flag, the legacy manager activates and the check fails. Both passes require the same
-tests and use the same skip checks.
+Direct library tests set `MXC_TEST_USE_NEW_ISOSESSION=1` only in the new pass.
+The command-line tests do the opposite: the legacy pass sets the variable but omits
+the flag, and the new pass supplies the flag with the variable unset. This checks
+that the executable's choice wins for both create-and-run and lifecycle operations.
+The create-and-run workload must also return its expected exit code, 42.
 
 The IsolationSession command-line suite also checks that piped and file stdin
 reach the workload when stdout is a console. A workload reads one line and

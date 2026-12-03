@@ -945,7 +945,7 @@ mod tests {
         let baseline = policy_hash(&request());
         let mut changed = request();
         changed.dry_run = true;
-        changed.use_new_isosession = true;
+        changed.use_new_isosession = Some(true);
         changed.experimental_enabled = true;
         assert_eq!(baseline, policy_hash(&changed));
     }

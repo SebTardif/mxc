@@ -1265,7 +1265,7 @@ fn main() {
 
     let mut request = request;
     request.experimental_enabled = cli.experimental;
-    request.use_new_isosession = cli.use_new_isosession;
+    request.use_new_isosession = Some(cli.use_new_isosession);
     request.dry_run = cli.dry_run;
 
     // ── Telemetry init ──────────────────────────────────────────────
